@@ -12,7 +12,8 @@ This repository lives at `https://github.com/hayfever/succinct`. If you forked i
 | [Codex](#codex) | [Other agents](#other-agents) |
 | [OpenCode](#opencode) | [Always-on snippet](#always-on-snippet) |
 | [Pi](#pi) | [How activation works](#how-activation-works) |
-| [OMP](#omp) | [Troubleshooting](#troubleshooting) |
+| [OMP](#omp) | [T3 Code](#t3-code) |
+| [Antigravity](#antigravity) | [Troubleshooting](#troubleshooting) |
 
 <a id="claude-code"></a>
 <details>
@@ -362,6 +363,69 @@ npx skills update -g    # if installed globally
 ```bash
 npx skills remove succinct
 npx skills remove succinct -g    # if installed globally
+```
+
+</details>
+
+<a id="t3-code"></a>
+<details>
+<summary><strong>T3 Code (all providers, one flag)</strong></summary>
+
+T3 Code orchestrates multiple agent CLIs (Claude Code, Codex, Antigravity, OMP, and Pi). The T3 Code installer wires every provider to one shared flag file (`~/.t3/hooks/succinct/.succinct-always`), unwraps T3 Code's `<user_request>` prompt envelope, and syncs toggles across open threads on the next turn.
+
+### Install
+
+```bash
+git clone https://github.com/hayfever/succinct
+cd succinct
+./scripts/install-t3.sh
+```
+
+Pass `--on` to start enabled globally, or `--off` to start disabled. Without either flag, the script preserves an existing `.succinct-always` flag from any provider.
+
+### Turn it on and off
+
+From any T3 Code thread (any model, any provider):
+
+```text
+/succinct on       # or $succinct on  (global and persistent)
+/succinct off      # or $succinct off (global and persistent)
+/succinct toggle   # flip global state
+/succinct status   # report current state
+```
+
+From any terminal:
+
+```bash
+succinct on | off | toggle | status
+```
+
+`stop succinct mode` or `normal mode` turns it off for the current session only.
+
+### Uninstall
+
+```bash
+./scripts/uninstall-t3.sh
+```
+
+</details>
+
+<a id="antigravity"></a>
+<details>
+<summary><strong>Antigravity</strong></summary>
+
+Antigravity loads lifecycle hooks from `~/.gemini/config/hooks.json` (and T3 Code's per-provider `config/hooks.json` when run inside T3 Code).
+
+### Install
+
+Use `./scripts/install-t3.sh` (which wires Antigravity automatically), or merge `hooks/antigravity-hooks.json` into `~/.gemini/config/hooks.json` with absolute paths to `hooks/t3.py`.
+
+### Turn it on
+
+```text
+/succinct
+/succinct on
+/succinct off
 ```
 
 </details>
