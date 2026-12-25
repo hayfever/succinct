@@ -466,3 +466,51 @@ describe("session state and compaction", () => {
     expect(disabledCount(agent)).toBe(1);
   });
 });
+
+describe("T3 Code ACP and wrapped prompts", () => {
+  test("before_agent_start unwraps T3 prompts for /succinct on and off", async () => {
+    const agent = await startAgent({ hasUI: false });
+
+    const [onResult] = (await agent.fire("before_agent_start", {
+      prompt:
+        "<t3_code_instructions>rules</t3_code_instructions>\n\n<user_request>\n/succinct on\n</user_request>",
+    })) as Array<{ message?: { customType: string; content: string } }>;
+
+    expect(flagExists()).toBe(true);
+    expect(onResult?.message?.customType).toBe("succinct-rules");
+    expect(onResult?.message?.content).toContain("The user ran /succinct on.");
+
+    const [offResult] = (await agent.fire("before_agent_start", {
+      prompt:
+        "<t3_code_instructions>rules</t3_code_instructions>\n\n<user_request>\n$succinct off\n</user_request>",
+    })) as Array<{ message?: { customType: string; content: string } }>;
+
+    expect(flagExists()).toBe(false);
+    expect(offResult?.message?.customType).toBe("succinct-disabled");
+    expect(offResult?.message?.content).toContain("SUCCINCT MODE OFF.");
+  });
+
+  test("before_agent_start syncs when the flag changes outside the session", async () => {
+    const agent = await startAgent({ hasUI: false });
+    expect(rulesCount(agent)).toBe(0);
+
+    optIn();
+    const [enabledMsg] = (await agent.fire("before_agent_start", {
+      prompt: "Explain this diff",
+    })) as Array<{ message?: { customType: string; content: string } }>;
+
+    expect(enabledMsg?.message?.customType).toBe("succinct-rules");
+    agent.messages.push({
+      role: "custom",
+      customType: "succinct-rules",
+      content: enabledMsg!.message!.content,
+    });
+
+    rmSync(FLAG(), { force: true });
+    const [disabledMsg] = (await agent.fire("before_agent_start", {
+      prompt: "Next question",
+    })) as Array<{ message?: { customType: string; content: string } }>;
+
+    expect(disabledMsg?.message?.customType).toBe("succinct-disabled");
+  });
+});

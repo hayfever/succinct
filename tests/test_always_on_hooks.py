@@ -589,5 +589,26 @@ class AlwaysOnHookTest(unittest.TestCase):
                 )
                 self.assertEqual(codex_flag, bool(sh_result.stdout))
 
+    def test_t3_wrapped_prompts_toggle_the_flag(self):
+        wrapped_on = (
+            "<t3_code_instructions>Rules here</t3_code_instructions>\n\n"
+            "<user_request>\n/succinct on\n</user_request><runtime_info>info</runtime_info>"
+        )
+        wrapped_off = (
+            "<t3_code_instructions>Rules here</t3_code_instructions>\n\n"
+            "<user_request>\n$succinct off\n</user_request>"
+        )
+
+        on_res = self.toggle(wrapped_on)
+        self.assertEqual(0, on_res.returncode, on_res.stderr)
+        self.assertTrue(self.flag().is_file())
+        self.assertIn("The user ran /succinct on.", on_res.stdout)
+
+        self.opt_in(codex=True)
+        off_res = self.toggle(wrapped_off, codex=True)
+        self.assertEqual(0, off_res.returncode, off_res.stderr)
+        self.assertFalse(self.flag(codex=True).exists())
+        self.assertIn("The user ran $succinct off.", off_res.stdout)
+
 if __name__ == "__main__":
     unittest.main()

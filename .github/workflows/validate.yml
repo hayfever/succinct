@@ -193,3 +193,33 @@ jobs:
         run: npm install -g --ignore-scripts @earendil-works/pi-coding-agent
       - name: Extension RPC smoke test (no model request)
         run: python3 scripts/check_extension.py --runtime pi
+
+  compatibility:
+    name: Cross-mode compatibility (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [first-principles, deep-build, adversarial-review]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      - name: Fetch t3-modes public catalog modes
+        run: git clone --depth 1 https://github.com/hayfever/t3-modes.git "${{ runner.temp }}/t3-modes"
+      - name: Check compatibility with ${{ matrix.mode }}
+        id: compat
+        uses: hayfever/t3-modes/.github/actions/check-compatibility@main
+        with:
+          skill-path: skills/succinct/SKILL.md
+          against: ${{ runner.temp }}/t3-modes/modes/${{ matrix.mode }}
+          runner: mock
+          min-score: "0.8"
+      - name: Report score
+        run: |
+          echo "Compatibility score (succinct + ${{ matrix.mode }}): ${{ steps.compat.outputs.score }}"
+          echo "Badge URL: ${{ steps.compat.outputs.badge-url }}"

@@ -44,6 +44,9 @@ try {
   if (-not ($prompt -is [string])) {
     exit 0
   }
+  if ($prompt -match '(?is)<t3_code_instructions>.*?</t3_code_instructions>.*?<user_request>(.*?)</user_request>') {
+    $prompt = $Matches[1]
+  }
   if ($prompt -notmatch '(?i)^\s*[/$]succinct(:succinct)?\s+(on|off)\s*$') {
     exit 0
   }

@@ -5,6 +5,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -29,6 +30,7 @@ const FLAG_FILE = ".succinct-always";
 const STATE_ENTRY_TYPE = "succinct-state";
 const RULES_MESSAGE_TYPE = "succinct-rules";
 const DISABLED_MESSAGE_TYPE = "succinct-disabled";
+const STATUS_MESSAGE_TYPE = "succinct-status";
 const STATUS_KEY = "succinct";
 const DISABLE_CONFIRMATION = "Succinct mode disabled.";
 const STOP_PHRASES: Record<string, true> = {
@@ -39,6 +41,10 @@ const RULES_HEADER =
   'SUCCINCT MODE ACTIVE. The ruleset below applies to every response until turned off. "stop succinct mode" and "normal mode" turn it off for this session only. /succinct off turns it off for future sessions.';
 const DISABLED_NOTICE =
   "SUCCINCT MODE OFF. Ignore the succinct ruleset injected earlier in this conversation and return to your default response style.";
+const T3_USER_REQUEST_RE =
+  /<t3_code_instructions>[\s\S]*?<\/t3_code_instructions>[\s\S]*?<user_request>([\s\S]*?)<\/user_request>/i;
+const SUCCINCT_CMD_RE =
+  /^\s*[/$](?:skill:)?succinct(?::succinct)?(?:\s+(on|off|stop|toggle|status))?\s*$/i;
 
 type SuccinctModeState = {
   enabled: boolean;
@@ -47,9 +53,30 @@ type SuccinctModeState = {
 /**
  * The flag file is the whole saved state: it exists while the mode is on for
  * future sessions. /succinct on creates it and /succinct off deletes it.
+ *
+ * When installed in T3 Code (marked by ~/.t3/hooks/succinct/.t3-shared) and no
+ * explicit PI_CODING_AGENT_DIR override is active, Pi and OMP share one flag
+ * file with Claude Code, Codex, Antigravity, and the succinct CLI.
  */
 function flagPath(): string {
+  if (process.env.SUCCINCT_FLAG_PATH) {
+    return process.env.SUCCINCT_FLAG_PATH;
+  }
+
+  if (!process.env.PI_CODING_AGENT_DIR) {
+    const t3Dir = join(homedir(), ".t3", "hooks", "succinct");
+    if (existsSync(join(t3Dir, ".t3-shared"))) {
+      return join(t3Dir, FLAG_FILE);
+    }
+  }
+
   return join(getAgentDir(), FLAG_FILE);
+}
+
+function unwrapPrompt(raw: string): string {
+  const trimmed = raw.trim();
+  const match = trimmed.match(T3_USER_REQUEST_RE);
+  return (match ? match[1] : trimmed).trim();
 }
 
 function reason(error: unknown): string {
@@ -136,16 +163,31 @@ function rulesAreInContext(ctx: ExtensionContext): boolean {
 export default function succinctExtension(pi: ExtensionAPI) {
   const rules = loadRules();
   let enabled = false;
+  let sessionOverride: boolean | undefined;
 
   const updateStatus = (ctx: ExtensionContext): void => {
+    if (!ctx?.ui?.setStatus) {
+      return;
+    }
+
     if (!enabled) {
       ctx.ui.setStatus(STATUS_KEY, undefined);
       return;
     }
 
-    const dot = ctx.ui.theme.fg("success", "●");
-    const label = ctx.ui.theme.fg("accent", "SUCCINCT ON");
+    const dot = ctx.ui.theme?.fg ? ctx.ui.theme.fg("success", "●") : "●";
+    const label = ctx.ui.theme?.fg
+      ? ctx.ui.theme.fg("accent", "SUCCINCT ON")
+      : "SUCCINCT ON";
     ctx.ui.setStatus(STATUS_KEY, `${dot} ${label}`);
+  };
+
+  const notify = (
+    ctx: ExtensionContext,
+    message: string,
+    level: "info" | "warning" = "info",
+  ): void => {
+    ctx?.ui?.notify?.(message, level);
   };
 
   /**
@@ -184,7 +226,9 @@ export default function succinctExtension(pi: ExtensionAPI) {
     // A new session starts from the flag file; --succinct forces it on for
     // that run.
     const startOn = pi.getFlag("succinct") === true || existsSync(flagPath());
-    enabled = getSessionState(ctx) ?? startOn;
+    const savedState = getSessionState(ctx);
+    sessionOverride = savedState;
+    enabled = savedState ?? startOn;
     updateStatus(ctx);
     syncContext(ctx);
   };
@@ -197,28 +241,39 @@ export default function succinctExtension(pi: ExtensionAPI) {
     nextEnabled: boolean,
     ctx: ExtensionContext,
     save: boolean,
-  ): void => {
+    sync = true,
+  ): string | undefined => {
     enabled = nextEnabled;
+    sessionOverride = save ? undefined : nextEnabled;
     pi.appendEntry(STATE_ENTRY_TYPE, { enabled } satisfies SuccinctModeState);
 
+    let saveError: string | undefined;
     let saved = false;
     if (save) {
-      const error = saveFlag(nextEnabled);
-      saved = error === undefined;
+      saveError = saveFlag(nextEnabled);
+      saved = saveError === undefined;
 
-      if (error !== undefined) {
-        ctx.ui.notify(`${error}. The choice applies to this session only.`, "warning");
+      if (saveError !== undefined) {
+        notify(
+          ctx,
+          `${saveError}. The choice applies to this session only.`,
+          "warning",
+        );
       }
     }
 
     updateStatus(ctx);
-    syncContext(ctx);
-    ctx.ui.notify(
+    if (sync) {
+      syncContext(ctx);
+    }
+    notify(
+      ctx,
       `Succinct mode ${enabled ? "enabled" : "disabled"} (${
         saved ? "saved for future sessions" : "this session only"
       })`,
       "info",
     );
+    return saveError;
   };
 
   pi.registerFlag("succinct", {
@@ -252,12 +307,26 @@ export default function succinctExtension(pi: ExtensionAPI) {
         return;
       }
 
-      ctx.ui.notify("Usage: /succinct [on|off]", "warning");
+      if (argument === "toggle") {
+        setEnabled(!existsSync(flagPath()), ctx, true);
+        return;
+      }
+
+      if (argument === "status") {
+        notify(
+          ctx,
+          `Succinct mode is ${existsSync(flagPath()) ? "ON" : "OFF"} (${flagPath()})`,
+          "info",
+        );
+        return;
+      }
+
+      notify(ctx, "Usage: /succinct [on|off]", "warning");
     },
   });
 
   pi.on("input", async (event, ctx) => {
-    const input = event.text.trim().toLowerCase();
+    const input = unwrapPrompt(event.text).toLowerCase();
 
     // Keep the built-in skill command working as an alias without letting the
     // runtime expand a second copy of the same rules into the conversation.
@@ -280,6 +349,120 @@ export default function succinctExtension(pi: ExtensionAPI) {
     }
 
     return { action: "continue" };
+  });
+
+  // T3 Code ACP mode (`omp acp`) and headless RPC sessions send prompts
+  // directly to the agent loop (often wrapped in <t3_code_instructions> and
+  // <user_request>). Handle explicit toggles and keep the session in sync
+  // when the shared flag file changes outside this thread.
+  pi.on("before_agent_start" as never, async (event: any, ctx: ExtensionContext) => {
+    const prompt = unwrapPrompt(String(event?.prompt ?? ""));
+    const lower = prompt.toLowerCase();
+
+    const cmdMatch = prompt.match(SUCCINCT_CMD_RE);
+    if (cmdMatch) {
+      const arg = (cmdMatch[1] ?? "").toLowerCase();
+      if (arg === "status") {
+        const state = existsSync(flagPath()) ? "ON" : "OFF";
+        return {
+          message: {
+            customType: STATUS_MESSAGE_TYPE,
+            display: false,
+            content: `The user checked succinct status. Persistent succinct mode is currently ${state} (${flagPath()}). Report this in one line.`,
+          },
+        };
+      }
+
+      const action =
+        arg === "toggle" ? (existsSync(flagPath()) ? "off" : "on") : arg;
+
+      if (action === "on") {
+        const err = setEnabled(true, ctx, true, false);
+        const note = err
+          ? `The user ran /succinct on, but succinct could not create ${flagPath()}. Tell the user in one line that the choice applies to this session only.`
+          : `The user ran /succinct on. Succinct mode is on for this session, and future sessions start on while ${flagPath()} exists. Confirm in one line.`;
+        return {
+          message: {
+            customType: RULES_MESSAGE_TYPE,
+            display: false,
+            content: `${note}\n\n${RULES_HEADER}\n\n${rules}`,
+          },
+        };
+      }
+
+      if (action === "off") {
+        const err = setEnabled(false, ctx, true, false);
+        const note = err
+          ? `The user ran /succinct off, but succinct could not delete ${flagPath()}. Tell the user in one line that the choice applies to this session only.`
+          : `The user ran /succinct off. Succinct mode is off for this session and future sessions, and ${flagPath()} is deleted. Stop applying the succinct ruleset, confirm in one line, and return to your default style.`;
+        return {
+          message: {
+            customType: DISABLED_MESSAGE_TYPE,
+            display: false,
+            content: `${DISABLED_NOTICE}\n\n${note}`,
+          },
+        };
+      }
+
+      if (action === "stop") {
+        setEnabled(false, ctx, false, false);
+        return {
+          message: {
+            customType: DISABLED_MESSAGE_TYPE,
+            display: false,
+            content: `${DISABLED_NOTICE}\n\nReply with exactly: ${DISABLE_CONFIRMATION}`,
+          },
+        };
+      }
+
+      setEnabled(true, ctx, false, false);
+      return {
+        message: {
+          customType: RULES_MESSAGE_TYPE,
+          display: false,
+          content: `The user enabled succinct mode for this session. Confirm in one line.\n\n${RULES_HEADER}\n\n${rules}`,
+        },
+      };
+    }
+
+    if (enabled && STOP_PHRASES[lower]) {
+      setEnabled(false, ctx, false, false);
+      return {
+        message: {
+          customType: DISABLED_MESSAGE_TYPE,
+          display: false,
+          content: `${DISABLED_NOTICE}\n\nReply with exactly: ${DISABLE_CONFIRMATION}`,
+        },
+      };
+    }
+
+    if (sessionOverride === undefined && pi.getFlag("succinct") !== true) {
+      enabled = existsSync(flagPath());
+      updateStatus(ctx);
+    }
+
+    const injected = rulesAreInContext(ctx);
+    if (enabled && !injected) {
+      return {
+        message: {
+          customType: RULES_MESSAGE_TYPE,
+          display: false,
+          content: `${RULES_HEADER}\n\n${rules}`,
+        },
+      };
+    }
+
+    if (!enabled && injected) {
+      return {
+        message: {
+          customType: DISABLED_MESSAGE_TYPE,
+          display: false,
+          content: DISABLED_NOTICE,
+        },
+      };
+    }
+
+    return undefined;
   });
 
   pi.on("session_start", async (_event, ctx) => restoreState(ctx));

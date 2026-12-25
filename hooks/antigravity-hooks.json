@@ -1,0 +1,18 @@
+{
+  "succinct": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./t3.py agy-session-start",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ./t3.py agy-pre-invocation",
+        "timeout": 10
+      }
+    ]
+  }
+}

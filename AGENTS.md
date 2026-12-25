@@ -19,7 +19,7 @@ Do not read secrets, home-directory configuration, unrelated files, or local run
 | Generated versions | `scripts/build_adapters.py` | Rebuilds the version metadata in the skill and every manifest from `package.json`. |
 | Skill adapters | `skills/succinct/agents/` | Codex (`openai.yaml`) format. |
 | Claude and Codex metadata | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | Plugin manifests and marketplace metadata. |
-| Shared hooks | `hooks/`, `hooks/hooks.json` (Claude Code), `hooks/codex-hooks.json` (Codex) | Hook declarations, cross-platform always-on behavior, and `/succinct on` or `/succinct off`, which create or delete the flag file. |
+| Shared hooks | `hooks/`, `hooks/hooks.json` (Claude Code), `hooks/codex-hooks.json` (Codex), `hooks/antigravity-hooks.json` (Antigravity), `hooks/t3.py` (T3 Code) | Hook declarations, cross-platform always-on behavior, T3 Code unified hook runner, and `/succinct on` or `/succinct off`, which create or delete the flag file. |
 | Pi and OMP | `package.json`, `extensions/` | Native extensions and runtime compatibility helpers. |
 | OpenCode | `opencode.json`, `.opencode/` | OpenCode plugin and command entry points. |
 | Documentation | `README.md`, `INSTALL.md` | User-facing overview and installation. |
@@ -36,6 +36,7 @@ When debugging or changing one integration, begin with its entry point:
 | Codex | `.codex-plugin/plugin.json`, `.agents/plugins/marketplace.json`, `skills/succinct/agents/openai.yaml`, `hooks/codex-hooks.json`, `hooks/toggle.sh` |
 | Pi | `package.json` (`pi`), `extensions/succinct.ts` |
 | OMP | `package.json` (`omp`), `extensions/succinct.ts`, `extensions/context-compat.ts` |
+| T3 Code / Antigravity | `scripts/install-t3.sh`, `hooks/t3.py`, `hooks/antigravity-hooks.json`, `scripts/succinct-cli.sh`, `extensions/succinct.ts` |
 | OpenCode | `opencode.json`, `.opencode/plugins/succinct/`, `.opencode/command/succinct.md` |
 | Other agents | `skills/succinct/SKILL.md` through `npx skills add`, or the always-on snippet in `INSTALL.md` |
 

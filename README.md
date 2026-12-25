@@ -55,6 +55,8 @@ Every harness, with the command to type after install:
 | OpenCode 2 | see INSTALL | `/succinct` | [OpenCode](INSTALL.md#opencode) |
 | Pi | `pi install https://github.com/hayfever/succinct` | `/succinct` | [Pi](INSTALL.md#pi) |
 | OMP | see INSTALL | `/succinct` | [OMP](INSTALL.md#omp) |
+| T3 Code | `./scripts/install-t3.sh` (all providers, one flag) | `/succinct` | [T3 Code](INSTALL.md#t3-code) |
+| Antigravity | see INSTALL | `/succinct` | [Antigravity](INSTALL.md#antigravity) |
 | Other agents | `npx skills add hayfever/succinct`, or paste the always-on snippet into the agent's rules file | `/succinct` | [Other agents](INSTALL.md#other-agents) |
 
 ## Turn it on and off
@@ -77,6 +79,8 @@ In Pi and OMP, the footer shows `● SUCCINCT ON` while the mode is active, and 
 | OpenCode | `opencode.json` | loads in CI |
 | Pi | `package.json` | loads in CI |
 | OMP | `package.json` | loads in CI |
+| T3 Code | `scripts/install-t3.sh`, `hooks/t3.py`, `extensions/succinct.ts` | hooks and extension tested in CI |
+| Antigravity | `hooks/antigravity-hooks.json`, `hooks/t3.py` | hook contract tested in CI |
 | Other agents | `skills/succinct/SKILL.md` or the always-on snippet | install documented |
 
 Every row resolves to `skills/succinct/SKILL.md`, the canonical ruleset. "Loads in CI" means a job in `.github/workflows/validate.yml` installs the latest harness CLI and loads this checkout with no model request. For Claude Code, CI runs `claude plugin validate . --strict` on the manifests. Unit tests cover `/succinct on`, `/succinct off`, and the flag file in all five harnesses.

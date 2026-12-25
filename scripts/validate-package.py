@@ -29,6 +29,7 @@ JSON_MANIFESTS = (
     "opencode.json",
     "hooks/hooks.json",
     "hooks/codex-hooks.json",
+    "hooks/antigravity-hooks.json",
 )
 
 JSON_MANIFESTS_WITH_NAME = (
@@ -59,6 +60,11 @@ REQUIRED_FILES = (
     "hooks/toggle.ps1",
     "hooks/hooks.json",
     "hooks/codex-hooks.json",
+    "hooks/antigravity-hooks.json",
+    "hooks/t3.py",
+    "scripts/succinct-cli.sh",
+    "scripts/install-t3.sh",
+    "scripts/uninstall-t3.sh",
     ".opencode/command/succinct.md",
 )
 
@@ -286,6 +292,7 @@ for marker in ("references/patterns.md", "references/plain-english.md"):
 for relative, marker in (
     ("hooks/always-on.sh", "skills/succinct/SKILL.md"),
     ("hooks/always-on.ps1", "../skills/succinct/SKILL.md"),
+    ("hooks/t3.py", "skills/succinct/SKILL.md"),
     (".opencode/plugins/succinct/index.js", '"succinct", "SKILL.md"'),
     ("extensions/succinct.ts", '"succinct",'),
 ):
