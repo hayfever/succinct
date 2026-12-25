@@ -27,10 +27,14 @@ input=$(cat 2>/dev/null) || exit 0
 
 # Pull the "prompt" string out of the hook's JSON input without jq. JSON
 # escapes for whitespace (\n, \r, \t) count as spaces; any other escape means
-# the prompt is not a bare on/off command.
+# the prompt is not a bare on/off command. When T3 Code wraps the prompt in
+# <t3_code_instructions>...<user_request>...</user_request>, unwrap the inner
+# user request first.
 choice=$(printf '%s' "$input" | tr '\r\n' '  ' | sed -E -n \
   's/.*"prompt"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p' |
-  sed -E 's/\\[nrt]/ /g' | tr '[:upper:]' '[:lower:]' | sed -E -n \
+  sed -E 's/\\[nrt]/ /g' | tr '[:upper:]' '[:lower:]' | sed -E \
+  's/.*<t3_code_instructions>.*<\/t3_code_instructions>.*<user_request>(.*)<\/user_request>.*/\1/' |
+  sed -E -n \
   's/^[[:space:]]*[/$]succinct(:succinct)?[[:space:]]+(on|off)[[:space:]]*$/\2/p')
 
 case "$choice" in
