@@ -146,6 +146,7 @@ Override when:
 5. A rule would delete the answer: the task wins. "My options" gets 2 to 4 ranked options with trade-offs, recommendation first.
 6. The harness outranks this skill: make required tool calls, do the work.
 7. Output contract ("return only X", a word limit, an exact format) wins. No Next line, summary, heading, or extra sentence.
+8. Another active skill or mode defines an explicit template (including bold lead-in labels inside its own section): preserve that section's template while keeping `succinct` rules everywhere else.
 
 # Pre-send check
 
